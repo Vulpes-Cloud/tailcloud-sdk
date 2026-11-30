@@ -21,17 +21,17 @@ python -m pip install -e .
 
 Агент получает готовый runtime через GitHub Releases этого репозитория; публикация
 в PyPI не требуется. Ручной workflow **Runtime release** принимает версию вида
-`0.1.1` и выпускает выбранную ревизию под тегом `runtime-v0.1.1`. Существующий
+`0.1.2` и выпускает выбранную ревизию под тегом `runtime-v0.1.2`. Существующий
 релиз или тег не перезаписывается: для следующего выпуска укажите новую версию.
 
 Локальная подготовка тех же файлов выполняется стандартной библиотекой Python,
 без установки зависимостей и импорта SDK:
 
 ```bash
-python scripts/package-runtime.py --version 0.1.1 --output dist/runtime
+python scripts/package-runtime.py --version 0.1.2 --output dist/runtime
 ```
 
-Результат — `tailcloud-sdk-runtime-v0.1.1.tar.gz`, `tailcloud-sdk-runtime-v0.1.1.tar.gz.sha256`
+Результат — `tailcloud-sdk-runtime-v0.1.2.tar.gz`, `tailcloud-sdk-runtime-v0.1.2.tar.gz.sha256`
 и `sdk-release.json`. Манифест содержит версию, URL архива, SHA-256 архива и хеши
 каждого файла. В архив входят `tailcloud_sdk/*.py`, `tailcloud_sdk/py.typed`,
 `tailcloudSDK/*.py` и лицензия `TAILCLOUD-SDK-LICENSE`.
@@ -198,6 +198,19 @@ python examples/nginx.py install
 `model.init(argv=None)` читает `sys.argv[1:]`, печатает одну строку
 `result=<JSON>` и возвращает тот же словарь. Можно передать список аргументов
 явно, например `model.init(["status"])`.
+
+Параметры можно передавать через stdin вместо JSON в аргументе командной строки.
+Для интеграции с объявленными установкой и командой `restart`:
+
+```bash
+python3 integration.py install --stdin < install-arguments.json
+python3 integration.py command restart --stdin < restart-arguments.json
+```
+
+Флаг `--stdin` занимает место JSON-аргумента. SDK читает один JSON-объект до конца
+потока, не более 256 КиБ, и требует корректную кодировку UTF-8. Ошибки чтения,
+превышение размера и неверный JSON возвращаются как обычный `ERROR` протокола.
+Прежняя передача JSON в argv поддерживается; `describe` не читает stdin.
 
 ```json
 {

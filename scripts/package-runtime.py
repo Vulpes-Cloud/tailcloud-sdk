@@ -17,10 +17,10 @@ def parse_version(value: str) -> str:
     """Проверяет номер стабильного runtime-выпуска в формате major.minor.patch.
 
     Args:
-        value: Версия из аргумента --version, например 0.1.1.
+        value: Версия из аргумента --version, например 0.1.2.
     """
     if not re.fullmatch(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)", value):
-        raise argparse.ArgumentTypeError("Укажите версию в формате 0.1.1 без префикса v.")
+        raise argparse.ArgumentTypeError("Укажите версию в формате 0.1.2 без префикса v.")
     return value
 
 
@@ -102,7 +102,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         argv: Аргументы без имени скрипта; при None используется командная строка процесса.
     """
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--version", required=True, type=parse_version, help="Версия, например 0.1.1")
+    parser.add_argument("--version", required=True, type=parse_version, help="Версия, например 0.1.2")
     parser.add_argument(
         "--output",
         type=Path,

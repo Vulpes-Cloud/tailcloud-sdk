@@ -19,6 +19,7 @@ __all__ = ["Command", "Field", "Result", "TailModel", "serialize"]
 logger = logging.getLogger(__name__)
 Handler = TypeVar("Handler", bound=Callable[..., Result | None])
 LIFECYCLE_ACTIONS = ("install", "update", "uninstall", "status")
+MAX_STDIN_BYTES = 256 * 1024
 
 
 class TailModel:
@@ -157,11 +158,34 @@ class TailModel:
             raise ValidationError("Arguments must be a JSON object")
         return arguments
 
-    def init(self, argv: Sequence[str] | None = None) -> dict[str, Any]:
-        """Read CLI arguments, emit one protocol response, and return its payload.
+    def _cli_arguments(self, raw: str) -> dict[str, Any]:
+        """Читает JSON из аргумента CLI либо ограниченного бинарного stdin.
 
-        No arguments (or ``describe``) requests metadata. Handler stdout is
-        redirected to stderr so ordinary print() calls do not break the protocol.
+        Args:
+            raw: JSON-объект аргументов или флаг --stdin для чтения UTF-8 до конца потока.
+        """
+        if raw == "--stdin":
+            try:
+                data = sys.stdin.buffer.read(MAX_STDIN_BYTES + 1)
+            except (AttributeError, OSError, ValueError) as exc:
+                raise ValidationError("Не удалось прочитать параметры из stdin") from exc
+            if len(data) > MAX_STDIN_BYTES:
+                raise ValidationError("Параметры stdin превышают 256 КиБ")
+            try:
+                raw = data.decode("utf-8", errors="strict")
+            except UnicodeDecodeError as exc:
+                raise ValidationError("Параметры stdin должны быть в кодировке UTF-8") from exc
+        return self._parse_arguments(raw)
+
+    def init(self, argv: Sequence[str] | None = None) -> dict[str, Any]:
+        """Разбирает CLI, печатает один протокольный ответ и возвращает его данные.
+
+        Без аргументов или с ``describe`` возвращает описание без чтения stdin.
+        JSON передаётся в argv либо через stdin по флагу ``--stdin``. Вывод
+        обработчика перенаправляется в stderr, чтобы print() не нарушал протокол.
+
+        Args:
+            argv: Аргументы без имени скрипта; при None используется sys.argv[1:].
         """
         args = list(sys.argv[1:] if argv is None else argv)
         result = None
@@ -169,16 +193,17 @@ class TailModel:
             if not args or args == ["describe"]:
                 pass
             elif args[0] == "command" and len(args) in (2, 3):
-                arguments = self._parse_arguments(args[2]) if len(args) == 3 else {}
+                arguments = self._cli_arguments(args[2]) if len(args) == 3 else {}
                 with redirect_stdout(sys.stderr):
                     result = self.execute("command", arguments, command_id=args[1])
             elif args[0] in LIFECYCLE_ACTIONS and len(args) in (1, 2):
-                arguments = self._parse_arguments(args[1]) if len(args) == 2 else {}
+                arguments = self._cli_arguments(args[1]) if len(args) == 2 else {}
                 with redirect_stdout(sys.stderr):
                     result = self.execute(args[0], arguments)
             else:
                 raise ValidationError(
-                    "Usage: describe | command <id> [JSON] | install/update/uninstall/status [JSON]"
+                    "Usage: describe | command <id> [JSON | --stdin] | "
+                    "install/update/uninstall/status [JSON | --stdin]"
                 )
         except ValidationError as exc:
             result = Result("Некорректный запрос", description=str(exc), status="ERROR")
