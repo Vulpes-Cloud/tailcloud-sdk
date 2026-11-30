@@ -1,0 +1,61 @@
+name: Runtime release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Версия runtime без префикса v, например 0.1.0"
+        required: true
+        default: "0.1.0"
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: runtime-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      RELEASE_VERSION: ${{ inputs.version }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Checkout selected revision
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Package runtime
+        run: python scripts/package-runtime.py --version "$RELEASE_VERSION" --output dist/runtime
+
+      - name: Publish runtime release
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="runtime-v${RELEASE_VERSION}"
+          archive="dist/runtime/tailcloud-sdk-runtime-v${RELEASE_VERSION}.zip"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Выпуск $tag уже существует. Выберите новую версию." >&2
+            exit 1
+          fi
+          if gh api "repos/${GH_REPO}/git/ref/tags/${tag}" >/dev/null 2>&1; then
+            echo "Тег $tag уже существует. Выберите новую версию." >&2
+            exit 1
+          fi
+          gh release create "$tag" \
+            "$archive" \
+            "${archive}.sha256" \
+            dist/runtime/sdk-release.json \
+            --target "$GITHUB_SHA" \
+            --title "TailCloud SDK runtime v${RELEASE_VERSION}" \
+            --notes "Runtime SDK для агента TailCloud: ZIP, SHA-256 и манифест файлов."
