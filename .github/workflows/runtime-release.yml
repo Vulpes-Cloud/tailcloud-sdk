@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Версия runtime без префикса v, например 0.1.0"
+        description: "Версия runtime без префикса v, например 0.1.1"
         required: true
-        default: "0.1.0"
+        default: "0.1.1"
         type: string
 
 permissions:
@@ -43,7 +43,7 @@ jobs:
         run: |
           set -euo pipefail
           tag="runtime-v${RELEASE_VERSION}"
-          archive="dist/runtime/tailcloud-sdk-runtime-v${RELEASE_VERSION}.zip"
+          archive="dist/runtime/tailcloud-sdk-runtime-v${RELEASE_VERSION}.tar.gz"
           if gh release view "$tag" >/dev/null 2>&1; then
             echo "Выпуск $tag уже существует. Выберите новую версию." >&2
             exit 1
@@ -58,4 +58,4 @@ jobs:
             dist/runtime/sdk-release.json \
             --target "$GITHUB_SHA" \
             --title "TailCloud SDK runtime v${RELEASE_VERSION}" \
-            --notes "Runtime SDK для агента TailCloud: ZIP, SHA-256 и манифест файлов."
+            --notes "Runtime SDK для агента TailCloud: tar.gz, SHA-256 и манифест файлов."

@@ -1,26 +1,26 @@
 """Готовит воспроизводимый runtime-архив SDK без импорта или запуска его модулей."""
 
 import argparse
+import gzip
 import hashlib
+import io
 import json
 import re
-import stat
-import zipfile
+import tarfile
 from collections.abc import Sequence
 from pathlib import Path
 
 REPOSITORY = "https://github.com/Vulpes-Cloud/tailcloud-sdk"
-ZIP_TIMESTAMP = (1980, 1, 1, 0, 0, 0)
 
 
 def parse_version(value: str) -> str:
     """Проверяет номер стабильного runtime-выпуска в формате major.minor.patch.
 
     Args:
-        value: Версия из аргумента --version, например 0.1.0.
+        value: Версия из аргумента --version, например 0.1.1.
     """
     if not re.fullmatch(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)", value):
-        raise argparse.ArgumentTypeError("Укажите версию в формате 0.1.0 без префикса v.")
+        raise argparse.ArgumentTypeError("Укажите версию в формате 0.1.1 без префикса v.")
     return value
 
 
@@ -46,7 +46,7 @@ def read_runtime_files(root: Path) -> dict[str, bytes]:
 
 
 def package_runtime(root: Path, version: str, output: Path) -> tuple[Path, Path, Path]:
-    """Создаёт ZIP, его SHA-256 и манифест выпуска с хешами всех файлов.
+    """Создаёт tar.gz, его SHA-256 и манифест выпуска с хешами всех файлов.
 
     Args:
         root: Корень репозитория, из которого читается runtime SDK.
@@ -55,20 +55,21 @@ def package_runtime(root: Path, version: str, output: Path) -> tuple[Path, Path,
     """
     files = read_runtime_files(root)
     output.mkdir(parents=True, exist_ok=True)
-    filename = f"tailcloud-sdk-runtime-v{version}.zip"
+    filename = f"tailcloud-sdk-runtime-v{version}.tar.gz"
     archive = output / filename
-    with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_STORED) as bundle:
+    with (
+        archive.open("wb") as raw,
+        gzip.GzipFile(filename="", mode="wb", fileobj=raw, mtime=0) as compressed,
+        tarfile.open(fileobj=compressed, mode="w", format=tarfile.USTAR_FORMAT) as bundle,
+    ):
         for name, content in files.items():
-            entry = zipfile.ZipInfo(name, date_time=ZIP_TIMESTAMP)
-            entry.compress_type = zipfile.ZIP_STORED
-            entry.create_system = 3
-            entry.create_version = 20
-            entry.extract_version = 20
-            entry.external_attr = (stat.S_IFREG | 0o644) << 16
-            entry.internal_attr = 0
-            entry.extra = b""
-            entry.comment = b""
-            bundle.writestr(entry, content)
+            entry = tarfile.TarInfo(name)
+            entry.size = len(content)
+            entry.mode = 0o644
+            entry.mtime = 0
+            entry.uid = entry.gid = 0
+            entry.uname = entry.gname = ""
+            bundle.addfile(entry, io.BytesIO(content))
 
     sha256 = hashlib.sha256(archive.read_bytes()).hexdigest()
     checksum = output / f"{filename}.sha256"
@@ -101,7 +102,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         argv: Аргументы без имени скрипта; при None используется командная строка процесса.
     """
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--version", required=True, type=parse_version, help="Версия, например 0.1.0")
+    parser.add_argument("--version", required=True, type=parse_version, help="Версия, например 0.1.1")
     parser.add_argument(
         "--output",
         type=Path,
